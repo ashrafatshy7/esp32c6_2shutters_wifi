@@ -45,7 +45,23 @@ void Shutter::issue(MotorCommand cmd, uint32_t nowMs) {
   pendingDir_ = dirOf(cmd);
 }
 
-void Shutter::command(ShutterAction action, float position, uint32_t nowMs) {
+bool Shutter::alreadyAt(ShutterAction action, uint32_t nowMs) const {
+  if (!idle()) return false;  // moving (or about to): a command may still change that
+  const float cur = positionAt(nowMs);
+  if (action == ShutterAction::Open) return cur >= kOpen - kPositionTolerance;
+  if (action == ShutterAction::Close) return cur <= kClosed + kPositionTolerance;
+  return false;
+}
+
+bool Shutter::command(ShutterAction action, float position, uint32_t nowMs) {
+  if (action == ShutterAction::SetPosition) {
+    const float p = clampPct(position);
+    if (p >= kOpen - kPositionTolerance) action = ShutterAction::Open;
+    else if (p <= kClosed + kPositionTolerance) action = ShutterAction::Close;
+  }
+  // Already fully open / fully closed and still: leave the relays alone.
+  if (alreadyAt(action, nowMs)) return false;
+
   switch (action) {
     case ShutterAction::Open:
       goal_ = Goal::Endpoint;
@@ -62,9 +78,7 @@ void Shutter::command(ShutterAction action, float position, uint32_t nowMs) {
       issue(MotorCommand::Stop, nowMs);
       break;
     case ShutterAction::SetPosition: {
-      const float p = clampPct(position);
-      if (p >= kOpen - kPositionTolerance) return command(ShutterAction::Open, kOpen, nowMs);
-      if (p <= kClosed + kPositionTolerance) return command(ShutterAction::Close, kClosed, nowMs);
+      const float p = clampPct(position);  // strictly between the ends (see above)
       const float cur = positionAt(nowMs);
       const int8_t moving = pending_ ? pendingDir_ : seg_.dir;
       if (fabsf(p - cur) < kPositionTolerance) {
@@ -80,6 +94,7 @@ void Shutter::command(ShutterAction action, float position, uint32_t nowMs) {
     }
   }
   loop(nowMs);
+  return true;
 }
 
 void Shutter::setKnownPosition(float position, uint32_t nowMs) {

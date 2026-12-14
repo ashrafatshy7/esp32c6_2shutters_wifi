@@ -1,0 +1,32 @@
+-- Merging decision tree log ---
+manifest
+ADDED from /Users/ashrafatshy/Documents/Projects/esp32c6_2shutters_wifi/app/modules/smarthome-native/android/src/main/AndroidManifest.xml:1:1-6:12
+INJECTED from /Users/ashrafatshy/Documents/Projects/esp32c6_2shutters_wifi/app/modules/smarthome-native/android/src/main/AndroidManifest.xml:1:1-6:12
+	package
+		INJECTED from /Users/ashrafatshy/Documents/Projects/esp32c6_2shutters_wifi/app/modules/smarthome-native/android/src/main/AndroidManifest.xml
+	xmlns:android
+		ADDED from /Users/ashrafatshy/Documents/Projects/esp32c6_2shutters_wifi/app/modules/smarthome-native/android/src/main/AndroidManifest.xml:1:11-69
+uses-permission#android.permission.INTERNET
+ADDED from /Users/ashrafatshy/Documents/Projects/esp32c6_2shutters_wifi/app/modules/smarthome-native/android/src/main/AndroidManifest.xml:2:3-65
+	android:name
+		ADDED from /Users/ashrafatshy/Documents/Projects/esp32c6_2shutters_wifi/app/modules/smarthome-native/android/src/main/AndroidManifest.xml:2:20-62
+uses-permission#android.permission.ACCESS_WIFI_STATE
+ADDED from /Users/ashrafatshy/Documents/Projects/esp32c6_2shutters_wifi/app/modules/smarthome-native/android/src/main/AndroidManifest.xml:3:3-74
+	android:name
+		ADDED from /Users/ashrafatshy/Documents/Projects/esp32c6_2shutters_wifi/app/modules/smarthome-native/android/src/main/AndroidManifest.xml:3:20-71
+uses-permission#android.permission.ACCESS_NETWORK_STATE
+ADDED from /Users/ashrafatshy/Documents/Projects/esp32c6_2shutters_wifi/app/modules/smarthome-native/android/src/main/AndroidManifest.xml:4:3-77
+	android:name
+		ADDED from /Users/ashrafatshy/Documents/Projects/esp32c6_2shutters_wifi/app/modules/smarthome-native/android/src/main/AndroidManifest.xml:4:20-74
+uses-permission#android.permission.CHANGE_WIFI_MULTICAST_STATE
+ADDED from /Users/ashrafatshy/Documents/Projects/esp32c6_2shutters_wifi/app/modules/smarthome-native/android/src/main/AndroidManifest.xml:5:3-84
+	android:name
+		ADDED from /Users/ashrafatshy/Documents/Projects/esp32c6_2shutters_wifi/app/modules/smarthome-native/android/src/main/AndroidManifest.xml:5:20-81
+uses-sdk
+INJECTED from /Users/ashrafatshy/Documents/Projects/esp32c6_2shutters_wifi/app/modules/smarthome-native/android/src/main/AndroidManifest.xml reason: use-sdk injection requested
+INJECTED from /Users/ashrafatshy/Documents/Projects/esp32c6_2shutters_wifi/app/modules/smarthome-native/android/src/main/AndroidManifest.xml
+INJECTED from /Users/ashrafatshy/Documents/Projects/esp32c6_2shutters_wifi/app/modules/smarthome-native/android/src/main/AndroidManifest.xml
+	android:targetSdkVersion
+		INJECTED from /Users/ashrafatshy/Documents/Projects/esp32c6_2shutters_wifi/app/modules/smarthome-native/android/src/main/AndroidManifest.xml
+	android:minSdkVersion
+		INJECTED from /Users/ashrafatshy/Documents/Projects/esp32c6_2shutters_wifi/app/modules/smarthome-native/android/src/main/AndroidManifest.xml

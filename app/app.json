@@ -1,0 +1,104 @@
+{
+  "expo": {
+    "name": "Smart Home",
+    "slug": "smarthome-shutters",
+    "scheme": "smarthome",
+    "version": "1.0.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.ashrafatshy.smarthome.shutters",
+      "appleTeamId": "CWVHJ3PK6M",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "com.example.smarthome.shutters",
+      "adaptiveIcon": {
+        "backgroundColor": "#F4F3EF",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "experiments": {
+      "typedRoutes": false
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-localization",
+        {
+          "supportedLocales": {
+            "ios": [
+              "en",
+              "he",
+              "ar"
+            ],
+            "android": [
+              "en",
+              "he",
+              "ar"
+            ]
+          }
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#F4F3EF",
+          "dark": {
+            "backgroundColor": "#0E0F11"
+          },
+          "image": "./assets/icon.png",
+          "imageWidth": 120
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow $(PRODUCT_NAME) to read the name of your Wi-Fi network so it can be given to your new device."
+        }
+      ],
+      [
+        "@orbital-systems/react-native-esp-idf-provisioning",
+        {
+          "transport": "softap",
+          "localNetworkPermission": "Allow $(PRODUCT_NAME) to find and control your shutter controllers on your home network.",
+          "locationWhenInUsePermission": "Allow $(PRODUCT_NAME) to read the name of your Wi-Fi network so it can be given to your new device."
+        }
+      ],
+      [
+        "./plugins/withSmarthome",
+        {
+          "multicast": false,
+          "personalTeam": false
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "deploymentTarget": "16.4"
+          },
+          "android": {
+            "usesCleartextTraffic": true,
+            "extraMavenRepos": [
+              "https://jitpack.io"
+            ]
+          }
+        }
+      ],
+      "expo-font",
+      "expo-image"
+    ]
+  }
+}

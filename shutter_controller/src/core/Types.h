@@ -19,7 +19,7 @@ enum class MotorCommand : uint8_t { Stop, Up, Down };
 // What a user (or Home Assistant) asks a shutter to do.
 enum class ShutterAction : uint8_t { Open, Close, Stop, SetPosition };
 
-enum class CommandSource : uint8_t { Internal, Mqtt, Web, Button, Remote, Serial };
+enum class CommandSource : uint8_t { Internal, Mqtt, Web, Button, Remote, Serial, App };
 
 const char* toString(CommandSource s);
 const char* toString(ShutterAction a);

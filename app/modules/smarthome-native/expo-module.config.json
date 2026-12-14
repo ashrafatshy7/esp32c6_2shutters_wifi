@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["SmarthomeNativeModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.smarthomenative.SmarthomeNativeModule"]
+  }
+}

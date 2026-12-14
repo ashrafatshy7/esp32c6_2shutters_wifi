@@ -2,9 +2,12 @@
 
 Controls **two** roller shutters with **two relays per motor** and estimates each shutter's position from its **travel time up and down, set in seconds**. You can control it from:
 
-- **Home Assistant**: MQTT discovery. Each shutter appears as a `cover` with open/close/stop and a position slider, and **every setting** is an entity on the device page.
+- **The Smart Home app** (`../app`): local, authenticated control with live state, set up with EZ mode or AP mode. No cloud and no Home Assistant needed.
+- **Home Assistant** (optional): MQTT discovery. Each shutter appears as a `cover` with open/close/stop and a position slider, and **every setting** is an entity on the device page.
 - **Push buttons**: UP / STOP / DOWN per shutter.
 - **The original RF remotes**: a 433 MHz receiver hears them, and a press drives the relays like a push button.
+
+The wire protocol, identity and security design are in [`../docs/PROTOCOL.md`](../docs/PROTOCOL.md).
 
 Nothing is fixed in the code. Every pin, time, code and network setting is a runtime setting stored in flash. The values in `src/config/Defaults.cpp` are only the factory settings. There are exactly two shutters: none can be added or removed.
 
@@ -12,12 +15,14 @@ Where each setting lives:
 
 | What | Where |
 |---|---|
-| Home Wi-Fi, MQTT broker (address, port, login) | the **setup page** at `http://192.168.4.1/` |
-| Everything else | **Home Assistant**: Settings → Devices & services → MQTT → the controller |
+| Home Wi-Fi | the **app** (EZ mode or AP mode), or the **setup page** at `http://192.168.4.1/` while AP mode is on |
+| MQTT broker (optional) | the setup page, the app's device settings, or the serial console |
+| Names, travel times, LED brightness, paired phones | the **app** (device settings) or Home Assistant |
+| Everything else | **Home Assistant**: Settings → Devices & services → MQTT → the controller, or the serial console |
 
 ## Build and upload
 
-Arduino IDE, Espressif **esp32 core 4.0.0**, and the **ArduinoJson 7** library (already installed). No other libraries are needed: MQTT uses the ESP-IDF client built into the core.
+Arduino IDE, Espressif **esp32 core 4.0.0**, and the **ArduinoJson 7** library (already installed). No other libraries are needed: MQTT, ESPTouch V2 (`esp_smartconfig`), Espressif network provisioning and the HTTP/WebSocket server all come with the core.
 
 | Tools menu | Value |
 |---|---|
@@ -37,21 +42,51 @@ Close the Serial Monitor before uploading. If the board stays silent afterwards,
 
 Later updates can go over Wi-Fi: pick the controller's network port in the Arduino IDE (ArduinoOTA). The *Firmware upload password* entity in Home Assistant protects it.
 
-## First start
+## First start and Wi-Fi setup
 
-1. The LED blinks **blue**: the controller has opened a Wi-Fi network named after it (`shutters-xxxxxx`).
-2. Join that network. The setup page opens (otherwise go to `http://192.168.4.1/`).
-3. Pick your home Wi-Fi and type its password. Enter the MQTT broker: the address of Home Assistant (e.g. `192.168.1.2`), port `1883`, and a login of the **Mosquitto broker** app (Logins under its Configuration tab, then restart the app) or a Home Assistant user. Click **Save and connect**.
-4. The controller restarts and joins your Wi-Fi. In Home Assistant it appears under **Settings → Devices & services → MQTT** as **Shutters**, with the two covers and all settings.
+Each controller has its own **device ID** (`C6-XXXXXXXX`) and **setup code** (`XXXX-XXXX-XXXX`), created once and kept in flash. Type `pairing` in the serial console (115200 baud) to show both, plus the device's AP network name and password. Write the device ID and setup code on a label for the device. Keep the setup code private: it proves ownership, and the device's AP password, AP-mode key and EZ-mode key are all derived from it.
 
-The setup page opens again by itself when the Wi-Fi can't be reached, or when Home Assistant can't be reached for 5 minutes (wrong broker or login). To change the connection later, press **Open setup page** on the device in Home Assistant: the setup network opens for 15 minutes.
+1. Power the controller. With no Wi-Fi saved it starts **AP mode** by itself for 5 minutes (LED: slow blue blink). After that it waits for the STOP gesture (LED: short white blip every 2 s).
+2. In the app: **Add device**, type the device ID and setup code, choose **EZ mode** or **AP mode**, enter the Wi-Fi password, and follow the screen.
+3. The controller joins the Wi-Fi (LED: yellow, then green for 3 s), the app pairs with it, and the device appears in the app.
 
-The same can be done over USB serial (115200 baud):
+### The STOP gesture (both STOP buttons together)
+
+| Hold both STOP buttons | Result |
+|---|---|
+| less than 5 s | a normal STOP of both shutters, nothing else |
+| 5 s | LED blinks fast white: **release now** for EZ mode |
+| release between 5 and 10 s | **EZ mode** (ESPTouch V2) for 60 s, LED fast cyan blink |
+| 10 s | **AP mode** starts at once (no need to release), LED slow blue blink |
+
+- Both shutters stop as soon as both buttons are down; STOP always wins, and setup never moves a motor.
+- Only both STOP buttons together count. One STOP button held for any time is just STOP.
+- Both buttons must be released before a new gesture can start. The timing uses `millis()` and is safe across its 49-day overflow.
+- It is a **Wi-Fi reset only**: positions, travel times, names, remotes, the identity and the paired apps are kept. The previous network stays saved and is used again if setup does not finish (EZ mode falls back to AP mode once, then the old network is restored).
+- After a successful setup the **pairing window** opens for 10 minutes, so a new phone can be added even when the controller already has paired phones.
+
+### AP mode
+
+The controller opens a **WPA2-protected** network `SmartHome-C6-XXXX`. Its password is derived from the setup code (an open network is never created). The app joins it, then uses Espressif provisioning with Security 2 (SRP6a, the setup code as proof of possession). Without the app: join the network with the *AP password* that `pairing` shows, then open `http://192.168.4.1/` for the setup page (Wi-Fi and MQTT only). The *AP mode password override* setting replaces the derived password if you need a fixed one.
+
+### Without the app
+
+Over USB serial (115200 baud):
 
 ```
 wifi MyNetwork MyPassword
 mqtt 192.168.1.10 1883 user password
+provision ez | provision ap | provision stop
 ```
+
+Home Assistant's **Start AP mode (Wi-Fi setup)** button does the same as `provision ap`.
+
+### Changes from 1.x
+
+- The open `shutters-xxxxxx` setup network is gone; AP mode uses the protected `SmartHome-C6-XXXX`.
+- MQTT is optional. The controller no longer opens the setup page when Home Assistant is unreachable; it keeps retrying in the background (LED: purple blip).
+- A saved Wi-Fi is never replaced automatically: when it is unreachable the controller retries with backoff (2 s doubling to 2 min) and only the STOP gesture, the app, Home Assistant or the console start setup.
+- `wifi.ap_password` is now an optional override of the derived AP password.
 
 ## Wiring (factory pins)
 
@@ -110,8 +145,8 @@ Open the device (**Settings → Devices & services → MQTT → Shutters**). Eve
 |---|---|
 | travel time up / down, end overrun | Long press moves all shutters, Long press time |
 | up / down relay switches on HIGH, reverse delay | Status LED brightness, Log level |
-| follow remote | Restart, Open setup page |
-| learn remote up / stop / down | |
+| follow remote | Restart, Start AP mode (Wi-Fi setup) |
+| learn remote up / stop / down | EZ mode timeout, AP mode timeout, EZ mode falls back to AP mode, App pairing window |
 | mark as fully open / closed | |
 
 **Advanced** entities are created **disabled**, to keep the page short. Enable one under *+N entities not shown* when you need it:
@@ -120,7 +155,7 @@ Open the device (**Settings → Devices & services → MQTT → Shutters**). Eve
 - remote ID, channel and every raw remote code
 - RF tuning: glitch filter, key press end, pulse timing
 - button debounce, position report interval, reset hold time
-- Firmware upload password, Setup access point password (shown as `********`; sending that back keeps the password)
+- Firmware upload password, AP mode password override (shown as `********`; sending that back keeps the password)
 
 Travel times, overrun, reverse delay, remote codes, button timing, LED brightness and log level apply at once. Changes to pins, *up / down relay switches on HIGH* or RF tuning save and **restart** the controller (about 3 s). A value that is not valid (for example a pin that is already used) is refused, the entity jumps back, and the log says why. A GPIO of `-1` means "not used".
 
@@ -158,11 +193,17 @@ Retained command messages are ignored, so a stale retained `OPEN` can't move a s
 | LED | Meaning |
 |---|---|
 | white | starting |
-| blue blink | setup page open (join `shutters-xxxxxx`, open `192.168.4.1`) |
-| yellow blink | connecting to Wi-Fi |
-| short purple blip every 3 s | Wi-Fi OK, MQTT broker not reachable |
+| short white blip every 2 s | no Wi-Fi saved: waiting for the STOP gesture |
+| fast white blink | both STOP held 5 s: release now for EZ mode |
+| fast cyan blink | EZ mode (ESPTouch V2) listening |
+| slow blue blink | AP mode (`SmartHome-C6-XXXX`) |
+| yellow double blink | joining the Wi-Fi |
+| green for 3 s | connected |
+| three red flashes, then a pause | Wi-Fi failed, retrying |
+| short purple blip every 3 s | Wi-Fi OK, MQTT broker configured but not reachable |
+| fast red blink | configuration or hardware error (see the serial log) |
+| white / blue alternating | *Identify* from the app |
 | off | everything connected |
-| red blink | configuration or hardware error (see the serial log) |
 | short cyan flash | a remote code was received |
 
 ## Serial console
@@ -173,6 +214,7 @@ Retained command messages are ignored, so a stale retained `OPEN` can't move a s
 open 1 | close 2 | stop all | pos 1 40 | calibrate 1 100
 learn 1 up | learn cancel | status | rf | pins | log | config
 set {...} | wifi <ssid> [pass] | mqtt <host> [port] [user] [pass]
+pairing | provision ez|ap|stop | clients [forget]
 loglevel debug | restart | factory-reset
 ```
 
@@ -184,17 +226,22 @@ src/app/App                 creates and runs every module
 src/config/                 Config (structs), Defaults, ConfigStore (JSON in NVS, patch, validation), PinRules
 src/shutter/                Shutter (position model), MotorDriver, RelayMotorDriver, ShutterController
 src/rf/                     AokProtocol (codec + decoder, pure C++), RfReceiver (ISR + decoder)
-src/net/                    WifiService (station + setup AP + mDNS + OTA), MqttService, HaBridge (covers, settings,
-                            discovery), HaEntities (the settings as Home Assistant entities), WebUi (the setup page)
-src/input/ButtonManager     push buttons, long press, factory-reset button
-src/ui/                     StatusLed, SerialConsole
-src/core/                   Types, Log, System, Hex, Version
+src/net/ProvisioningFsm     Wi-Fi state machine (UNCONFIGURED … READY, RECONNECTING, ERROR), pure C++
+src/net/WifiService         station, EZ mode (ESPTouch V2), AP mode (network_provisioning, Security 2), mDNS, OTA
+src/net/LocalServer/Api     HTTP + WebSocket server: /api/v1/info, claim, authenticated session (docs/PROTOCOL.md)
+src/net/LocalProtocol       protocol MACs and frames, pure C++
+src/net/                    MqttService, HaBridge (covers, settings, discovery), HaEntities, WebUi (the setup page)
+src/identity/               SetupCode (derivations), DeviceIdentity (ID + setup code in NVS), ClientRegistry (paired apps)
+src/input/                  ButtonManager, Debouncer, StopGesture (both-STOP gesture, pure C++)
+src/ui/                     LedPattern (pure C++), StatusLed, SerialConsole
+src/core/                   Types, Log, System, Hex, Version, Sha256 (SHA-256 / HMAC), MainBridge (httpd task → loop)
 test/                       host unit tests (run on the computer, no board needed)
 ```
 
 Design notes:
 
-- **Nothing blocks the main loop.** The receiver's interrupt only stores pulse lengths; decoding runs in the loop. MQTT runs in the ESP-IDF client's task, and its messages are queued to the main loop, so application state is only touched from one task.
+- **Nothing blocks the main loop.** The receiver's interrupt only stores pulse lengths; decoding runs in the loop. MQTT runs in the ESP-IDF client's task and the HTTP server in its own task; their messages are queued to the main loop (MainBridge), so application state is only touched from one task.
+- **Secrets never reach the log.** Wi-Fi passwords, the setup code and every key are left out of log lines; `pairing` prints the code only on request, straight to the console.
 - **The relay dead time is accounted for.** The position estimate starts when the motor really starts, after the reverse delay.
 - **The RF decoder is the proven one** from `rf_frequency_test`: deglitching, slot sampling with re-sync, checksum check, and vote + repair. It now emits a code on the first valid frame, for low latency.
 
@@ -204,4 +251,4 @@ Design notes:
 ./test/run_tests.sh
 ```
 
-These run on the computer: the RF codec and decoder (every code from the main README, jitter, interference spikes, press + release, repair, noise), the shutter position model (separate up/down times, overrun, dead time, reversing), and the configuration (defaults, JSON round trip, patches in seconds, secrets, rejected changes, exactly two shutters, older stored formats including the two-receiver and transmitter settings of 1.1, which changes need a restart, every Home Assistant entity pointing at a real setting, corrupt storage).
+These run on the computer, no board needed: SHA-256 / HMAC (FIPS and RFC 4231 vectors), setup code, identity and protocol MACs (checked against `docs/protocol-test-vectors.json`, the same vectors the app's tests use), the STOP gesture (holds of 3, 4.99, 5, 7, 9.9, 10 and 15 s, one button, staggered presses, bounce, glitches, `millis()` overflow), the provisioning state machine (EZ success and failures, fallback to AP once, AP timeout restoring the old network, wrong password, reconnect backoff, overflow), the LED patterns and the paired-app registry, plus the RF codec and decoder (every code from the main README, jitter, interference spikes, press + release, repair, noise), the shutter position model (separate up/down times, overrun, dead time, reversing), and the configuration (defaults, JSON round trip, patches in seconds, secrets, rejected changes, exactly two shutters, older stored formats including the two-receiver and transmitter settings of 1.1, which changes need a restart, every Home Assistant entity pointing at a real setting, corrupt storage).

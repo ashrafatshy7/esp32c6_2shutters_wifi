@@ -59,7 +59,11 @@ constexpr Entity kDevice[] = {
   {Kind::Number, "rf_closing_us",     "RF closing pulse",        "rf.timing.closing_us", 50,      kPulseMax, 1, "µs", nullptr,                "mdi:sine-wave",                  true,  false},
   {Kind::Number, "rf_silence_us",     "RF silence between frames","rf.timing.silence_us", 1000,   kPulseMax, 1, "µs", nullptr,                "mdi:sine-wave",                  true,  false},
   {Kind::Text,   "ota_password",      "Firmware upload password","device.ota_password",  0,       63,     0,    "",   nullptr,                "mdi:lock",                       true,  true},
-  {Kind::Text,   "ap_password",       "Setup access point password", "wifi.ap_password", 0,     63,     0,    "",   "^(.{8,63})?$",         "mdi:lock",                       true,  true},
+  {Kind::Text,   "ap_password",       "AP mode password override", "wifi.ap_password", 0,       63,     0,    "",   "^(.{8,63})?$",         "mdi:lock",                       true,  true},
+  {Kind::Switch, "prov_fallback",     "EZ mode falls back to AP mode", "provisioning.smartconfig_fallback_softap", 0, 0, 0, "", nullptr,          "mdi:wifi-cog",                   true,  false},
+  {Kind::Number, "prov_ez_timeout",   "EZ mode timeout",         "provisioning.smartconfig_timeout_s", 20, 600, 1,  "s",  nullptr,                "mdi:timer-outline",              true,  false},
+  {Kind::Number, "prov_ap_timeout",   "AP mode timeout",         "provisioning.softap_timeout_s", 60,  3600,   10,   "s",  nullptr,                "mdi:timer-outline",              true,  false},
+  {Kind::Number, "pairing_window",    "App pairing window",      "provisioning.pairing_window_s", 60,  3600,   10,   "s",  nullptr,                "mdi:timer-outline",              true,  false},
 };
 // clang-format on
 

@@ -1,0 +1,9 @@
+expo.modules.smarthomenative.smarthome-native-pngs-0 /Users/ashrafatshy/Documents/Projects/esp32c6_2shutters_wifi/app/modules/smarthome-native/android/build/generated/res/pngs/debug
+expo.modules.smarthomenative.smarthome-native-updated_navigation_xml-1 /Users/ashrafatshy/Documents/Projects/esp32c6_2shutters_wifi/app/modules/smarthome-native/android/build/generated/updated_navigation_xml/debug
+expo.modules.smarthomenative.smarthome-native-mergeDebugResources-2 /Users/ashrafatshy/Documents/Projects/esp32c6_2shutters_wifi/app/modules/smarthome-native/android/build/intermediates/incremental/debug/mergeDebugResources/merged.dir
+expo.modules.smarthomenative.smarthome-native-mergeDebugResources-3 /Users/ashrafatshy/Documents/Projects/esp32c6_2shutters_wifi/app/modules/smarthome-native/android/build/intermediates/incremental/debug/mergeDebugResources/stripped.dir
+expo.modules.smarthomenative.smarthome-native-debug-4 /Users/ashrafatshy/Documents/Projects/esp32c6_2shutters_wifi/app/modules/smarthome-native/android/build/intermediates/merged_res/debug/mergeDebugResources
+expo.modules.smarthomenative.smarthome-native-debug-5 /Users/ashrafatshy/Documents/Projects/esp32c6_2shutters_wifi/app/modules/smarthome-native/android/build/intermediates/packaged_res/debug/packageDebugResources
+expo.modules.smarthomenative.smarthome-native-debug-6 /Users/ashrafatshy/Documents/Projects/esp32c6_2shutters_wifi/app/modules/smarthome-native/android/src/debug/res
+expo.modules.smarthomenative.smarthome-native-main-7 /Users/ashrafatshy/Documents/Projects/esp32c6_2shutters_wifi/app/modules/smarthome-native/android/src/main/res
+gradleHome-0 /Users/ashrafatshy/.gradle

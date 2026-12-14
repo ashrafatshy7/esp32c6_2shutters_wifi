@@ -18,7 +18,7 @@ namespace {
 constexpr const char* kTag = "config";
 constexpr const char* kNamespace = "sc_cfg";
 constexpr const char* kKey = "json";
-constexpr uint8_t kSchemaVersion = 4;
+constexpr uint8_t kSchemaVersion = 5;
 
 void addLine(String& s, const String& line) {
   if (s.length()) s += '\n';
@@ -309,6 +309,13 @@ void ConfigStore::toJson(const AppConfig& c, JsonObject root, bool mask) {
   w["connect_timeout_s"] = c.wifi.connectTimeoutS;
   w["ap_retry_s"] = c.wifi.apRetryS;
 
+  JsonObject pv = root["provisioning"].to<JsonObject>();
+  pv["smartconfig_timeout_s"] = c.prov.smartConfigTimeoutS;
+  pv["softap_timeout_s"] = c.prov.softApTimeoutS;
+  pv["smartconfig_fallback_softap"] = c.prov.fallbackToSoftAp;
+  pv["softap_when_unconfigured"] = c.prov.softApWhenUnconfigured;
+  pv["pairing_window_s"] = c.prov.pairingWindowS;
+
   JsonObject m = root["mqtt"].to<JsonObject>();
   m["host"] = c.mqtt.host;
   m["port"] = c.mqtt.port;
@@ -366,6 +373,14 @@ void ConfigStore::fromJson(JsonObjectConst root, AppConfig& c, String& errors) {
     w.text("ap_password", c.wifi.apPassword, sizeof(c.wifi.apPassword));
     w.integer("connect_timeout_s", c.wifi.connectTimeoutS, 5, 3600);
     w.integer("ap_retry_s", c.wifi.apRetryS, 10, 3600);
+  }
+  {
+    Reader pv = top.child("provisioning");
+    pv.integer("smartconfig_timeout_s", c.prov.smartConfigTimeoutS, 20, 600);
+    pv.integer("softap_timeout_s", c.prov.softApTimeoutS, 60, 3600);
+    pv.boolean("smartconfig_fallback_softap", c.prov.fallbackToSoftAp);
+    pv.boolean("softap_when_unconfigured", c.prov.softApWhenUnconfigured);
+    pv.integer("pairing_window_s", c.prov.pairingWindowS, 60, 3600);
   }
   {
     Reader m = top.child("mqtt");
@@ -470,10 +485,11 @@ bool ConfigStore::validate(const AppConfig& c, String& errors, String& warnings)
   if (!validHostname(c.device.hostname))
     addLine(errors, "device.hostname: use 1-31 lower-case letters, digits or '-' (not at the start or end)");
   const size_t apLen = strlen(c.wifi.apPassword);
-  if (apLen != 0 && apLen < 8) addLine(errors, "wifi.ap_password must be empty (open) or at least 8 characters");
-  if (!c.wifi.ssid[0]) addLine(warnings, "wifi.ssid is empty: the controller stays in setup access point mode");
+  if (apLen != 0 && apLen < 8)
+    addLine(errors, "wifi.ap_password must be empty (the device's own password) or at least 8 characters");
+  if (!c.wifi.ssid[0]) addLine(warnings, "wifi.ssid is empty: pair the controller with the app (EZ or AP mode)");
 
-  if (!c.mqtt.host[0]) addLine(warnings, "mqtt.host is empty: Home Assistant is not connected");
+  if (!c.mqtt.host[0]) addLine(warnings, "mqtt.host is empty: Home Assistant (MQTT) is not used");
   if (!validTopic(c.mqtt.baseTopic)) addLine(errors, "mqtt.base_topic must not be empty or contain + # space or a leading/trailing /");
   if (!validTopic(c.mqtt.discoveryPrefix)) addLine(errors, "mqtt.discovery_prefix is not a valid topic");
 
@@ -615,6 +631,8 @@ void ConfigStore::copyLiveSettings(const AppConfig& from, AppConfig& to) {
   to.led.brightness = from.led.brightness;
   to.buttons = from.buttons;
   to.mqtt.positionReportMs = from.mqtt.positionReportMs;
+  to.prov = from.prov;  // read live by the provisioning state machine
+  memcpy(to.device.name, from.device.name, sizeof(to.device.name));  // names: the app renames without a restart
   for (uint8_t i = 0; i < kShutterCount; ++i) {
     const ShutterConfig& f = from.shutters[i];
     ShutterConfig& t = to.shutters[i];
@@ -623,6 +641,7 @@ void ConfigStore::copyLiveSettings(const AppConfig& from, AppConfig& to) {
     t.endOverrunMs = f.endOverrunMs;
     t.relay.deadTimeMs = f.relay.deadTimeMs;
     t.rf = f.rf;  // remote codes are read live by the receiver
+    memcpy(t.name, f.name, sizeof(t.name));
   }
 }
 

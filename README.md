@@ -1,6 +1,28 @@
 # ESP32-C6 two-shutter controller
 
-Handoff document: everything worked out so far, so the full project can start from here.
+| Part | Directory | Start here |
+|---|---|---|
+| Firmware (Arduino, ESP32 core 4.0.0) | `shutter_controller/` | [`shutter_controller/README.md`](shutter_controller/README.md): build, flash, STOP gesture, LED, Home Assistant |
+| Mobile app (Expo, iOS / Android / iPad) | `app/` | [`app/README.md`](app/README.md): development build, iOS entitlements, Android permissions |
+| Identity, provisioning and local protocol | `docs/` | [`docs/PROTOCOL.md`](docs/PROTOCOL.md), shared test vectors (`tools/gen_vectors.py`) |
+| What still needs a board and a phone | `docs/` | [`docs/HARDWARE_TEST_CHECKLIST.md`](docs/HARDWARE_TEST_CHECKLIST.md) |
+| RF investigation sketch | `rf_frequency_test/` | its README |
+
+Quick checks (no hardware needed):
+
+```bash
+arduino-cli compile --fqbn "esp32:esp32:esp32c6:CDCOnBoot=cdc,FlashSize=16M,PartitionScheme=app3M_fat9M_16MB" shutter_controller
+```
+
+```bash
+shutter_controller/test/run_tests.sh
+```
+
+```bash
+cd app && npm install && npm run typecheck && npm test
+```
+
+The sections below are the original handoff notes from the RF investigation.
 
 ## 1. Project goal
 
@@ -172,5 +194,10 @@ Typical receiver output for these remotes: HIGH about 250 / 540 µs, LOW about 3
 
 | Path | What |
 |---|---|
+| `shutter_controller/` | The firmware (see its README) |
+| `app/` | The mobile app (see its README) |
+| `docs/PROTOCOL.md`, `docs/protocol-test-vectors.json` | Protocol and the vectors both sides are tested against |
+| `docs/HARDWARE_TEST_CHECKLIST.md` | Tests that need the board and phones |
+| `tools/gen_vectors.py` | Independent Python reference that generates the vectors |
 | `rf_frequency_test/rf_frequency_test.ino` | Test sketch: dual-receiver sniffer, A-OK decoder (checksum, vote, repair), 433 MHz self-test (`t`), sending the remote codes (`4`–`9`) |
 | `rf_frequency_test/README.md` | How to wire and run the test sketch, and all its serial commands |

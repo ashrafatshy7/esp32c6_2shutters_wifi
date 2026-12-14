@@ -1,8 +1,10 @@
 #pragma once
 // The complete runtime configuration. Nothing here is fixed at compile time:
-// factory values come from Defaults.cpp. The Wi-Fi and MQTT connection is set on
-// the setup page (access point, 192.168.4.1); everything else is a Home Assistant
-// entity (see HaEntities.cpp). The serial console can change any field.
+// factory values come from Defaults.cpp. The Wi-Fi network is set by the mobile
+// app (EZ mode / AP mode provisioning) or on the setup page of AP mode
+// (192.168.4.1, which also holds the MQTT broker); the shutter settings are Home
+// Assistant entities (HaEntities.cpp) and partly in the app. The serial console
+// can change any field.
 
 #include <stddef.h>
 #include <stdint.h>
@@ -24,9 +26,18 @@ struct DeviceConfig {
 struct WifiConfig {
   char ssid[33];
   char password[65];
-  char apPassword[65];       // setup access point password; empty = open network
-  uint16_t connectTimeoutS;  // open the setup access point when not connected after this time
-  uint16_t apRetryS;         // while the access point is open, retry the network this often
+  char apPassword[65];       // AP mode password override; empty = the device's own password (label)
+  uint16_t connectTimeoutS;  // one connection attempt to the saved network
+  uint16_t apRetryS;         // longest wait between reconnection attempts (exponential backoff)
+};
+
+// Wi-Fi provisioning (STOP gesture, the app): see ProvisioningFsm.h.
+struct ProvisioningConfig {
+  uint16_t smartConfigTimeoutS;  // EZ mode (ESPTouch V2) listening time
+  uint16_t softApTimeoutS;       // AP mode stays open this long
+  bool fallbackToSoftAp;         // EZ mode failed: open AP mode by itself
+  bool softApWhenUnconfigured;   // no Wi-Fi saved at start: open AP mode by itself
+  uint16_t pairingWindowS;       // after provisioning: time for the app to claim the device
 };
 
 struct MqttConfig {
@@ -92,6 +103,7 @@ struct ShutterConfig {
 struct AppConfig {
   DeviceConfig device;
   WifiConfig wifi;
+  ProvisioningConfig prov;
   MqttConfig mqtt;
   RfConfig rf;
   ButtonsConfig buttons;

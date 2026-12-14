@@ -18,7 +18,11 @@ class Shutter {
   void begin(uint8_t index, const ShutterConfig* cfg, MotorDriver* driver, float position, uint32_t nowMs);
 
   // A request from Home Assistant, a button, the remote...: drives the motor.
-  void command(ShutterAction action, float position, uint32_t nowMs);
+  // Returns false, without touching the relays, when the shutter is standing
+  // still and already fully open (Open / position 100) or fully closed
+  // (Close / position 0).
+  bool command(ShutterAction action, float position, uint32_t nowMs);
+  bool alreadyAt(ShutterAction action, uint32_t nowMs) const;
   // Overrides the estimated position (e.g. after a manual calibration).
   void setKnownPosition(float position, uint32_t nowMs);
   void loop(uint32_t nowMs);

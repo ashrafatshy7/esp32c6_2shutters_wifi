@@ -14,6 +14,8 @@ class ShutterController;
 class RfReceiver;
 class WifiService;
 class MqttService;
+class DeviceIdentity;
+class ClientRegistry;
 
 class SerialConsole {
  public:
@@ -24,6 +26,8 @@ class SerialConsole {
     RfReceiver* rx;
     WifiService* wifi;
     MqttService* mqtt;
+    DeviceIdentity* identity;
+    ClientRegistry* clients;
   };
 
   void begin(Stream& io, const Context& ctx);
@@ -36,6 +40,9 @@ class SerialConsole {
   void rf();
   void pins();
   void printConfig();
+  void pairing();
+  void provision(const char* arg);
+  void clients(const char* arg);
   void applyPatch(const char* json);
   bool parseShutter(const char* arg, uint8_t& index);
 

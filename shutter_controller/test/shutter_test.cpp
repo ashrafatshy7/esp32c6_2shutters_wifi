@@ -132,6 +132,44 @@ static void testReverseThenStop() {
   CHECK(strcmp(s.stateName(), "stopped") == 0);
 }
 
+static void testNoRelayAtEnds() {
+  printf("Fully open / fully closed and still: Open / Close do not switch the relays\n");
+  ShutterConfig cfg = makeConfig();
+  FakeDriver d;
+  Shutter s;
+  uint32_t now = 1000;
+
+  s.begin(0, &cfg, &d, 100, now);
+  CHECK(!s.command(ShutterAction::Open, 0, now));
+  CHECK(!s.command(ShutterAction::SetPosition, 100, now));
+  CHECK(!s.command(ShutterAction::SetPosition, 99.8f, now));
+  CHECK(d.commands == 0);
+  CHECK(strcmp(s.stateName(), "open") == 0);
+  CHECK(s.command(ShutterAction::Close, 0, now));  // the other way still works
+  CHECK(d.commands == 1 && d.last == MotorCommand::Down);
+  run(s, now, 13000);  // 10 s down + 2 s overrun
+  CHECK(s.idle() && strcmp(s.stateName(), "closed") == 0);
+
+  const int before = d.commands;
+  CHECK(!s.command(ShutterAction::Close, 0, now));
+  CHECK(!s.command(ShutterAction::SetPosition, 0, now));
+  CHECK(d.commands == before);
+  CHECK(s.command(ShutterAction::Open, 0, now));
+  CHECK(d.last == MotorCommand::Up);
+}
+
+static void testEndCommandWhileMoving() {
+  printf("At an end but moving away: the command to go back is still sent\n");
+  ShutterConfig cfg = makeConfig();
+  FakeDriver d;
+  Shutter s;
+  uint32_t now = 1000;
+  s.begin(0, &cfg, &d, 100, now);
+  s.command(ShutterAction::Close, 0, now);  // position still ~100 at this instant
+  CHECK(s.command(ShutterAction::Open, 0, now));
+  CHECK(d.last == MotorCommand::Up);
+}
+
 static void testElapsed() {
   printf("Elapsed time never wraps when a timestamp is newer than 'now'\n");
   CHECK(elapsedMs(1000, 400) == 600);
@@ -145,6 +183,8 @@ int main() {
   testSetPositionDown();
   testLatencyCompensation();
   testReverseThenStop();
+  testNoRelayAtEnds();
+  testEndCommandWhileMoving();
   if (gFailures) {
     printf("\n%d check(s) FAILED\n", gFailures);
     return 1;

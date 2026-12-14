@@ -20,7 +20,6 @@ constexpr const char* kTag = "ha";
 constexpr uint32_t kDiagIntervalMs = 60000;
 constexpr size_t kTopicLen = 160;
 constexpr uint8_t kFixedCount = 6;           // see publishFixed()
-constexpr uint32_t kSetupOpenMs = 15UL * 60 * 1000;
 constexpr uint8_t kDiscoveryPerLoop = 3;
 constexpr int kDiscoveryOutboxLimit = 6000;  // bytes; pace discovery so the heap stays free
 
@@ -290,7 +289,7 @@ void HaBridge::publishFixed(uint8_t which) {
       sendDiscovery("button", "restart", doc);
       break;
     case 5:
-      startEntity(doc, "open_setup", "Open setup page");
+      startEntity(doc, "open_setup", "Start AP mode (Wi-Fi setup)");
       topic(buf, sizeof(buf), "cmd");
       doc["command_topic"] = buf;
       doc["payload_press"] = "setup";
@@ -526,7 +525,7 @@ void HaBridge::handleCommand(const char* payload) {
   if (!strcasecmp(payload, "restart")) {
     System::scheduleRestart(500, "Home Assistant");
   } else if (!strcasecmp(payload, "setup")) {
-    wifi_->openSetup(millis(), kSetupOpenMs);
+    wifi_->requestProvisioning(ProvMode::SoftAp);  // secured AP mode with the setup page
   } else if (sscanf(payload, "learn %15s", a) == 1 && !strcasecmp(a, "cancel")) {
     shutters_->cancelLearn();
   } else if (sscanf(payload, "learn %u %15s", &n, a) == 2 && n >= 1 && n <= kShutterCount) {

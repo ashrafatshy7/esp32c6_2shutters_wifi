@@ -8,13 +8,14 @@
 #include "../core/Log.h"
 #include "../core/System.h"
 #include "../core/Version.h"
+#include "../identity/ClientRegistry.h"
+#include "../identity/DeviceIdentity.h"
 #include "../net/MqttService.h"
 #include "../net/WifiService.h"
 #include "../rf/RfReceiver.h"
 #include "../shutter/ShutterController.h"
 
 namespace sc {
-
 void SerialConsole::begin(Stream& io, const Context& ctx) {
   io_ = &io;
   ctx_ = ctx;
@@ -53,6 +54,9 @@ void SerialConsole::help() {
       "  wifi <ssid> [password]            set the Wi-Fi network, then restart\n"
       "  mqtt <host> [port] [user] [pass]  set the MQTT broker, then restart\n"
       "  loglevel <debug|info|warn|error>  change the log level now (not saved)\n"
+      "  pairing                           device ID, setup code and AP password (keep private)\n"
+      "  provision <ez|ap|stop>            start EZ mode / AP mode, or stop and restore the saved network\n"
+      "  clients [forget]                  apps paired with this controller; 'forget' removes them all\n"
       "  restart | factory-reset\n");
 }
 
@@ -76,7 +80,13 @@ void SerialConsole::status() {
               static_cast<unsigned long>(millis() / 1000), static_cast<unsigned long>(ESP.getFreeHeap()));
   io_->printf("Wi-Fi: %s, IP %s, AP %s, RSSI %d | MQTT: %s\n", ctx_.wifi->stateName(), ctx_.wifi->ip().toString().c_str(),
               ctx_.wifi->apActive() ? ctx_.wifi->apIp().toString().c_str() : "off", ctx_.wifi->rssi(),
-              ctx_.mqtt->stateName());
+              ctx_.mqtt->configured() ? ctx_.mqtt->stateName() : "not used");
+  const ProvisioningFsm& fsm = ctx_.wifi->fsm();
+  io_->printf("Device %s | paired apps %u | pairing %s", ctx_.identity->deviceId(), ctx_.clients->count(),
+              fsm.pairingOpen() ? "open" : "closed");
+  if (const uint32_t left = fsm.remainingS(millis())) io_->printf(" | %lu s left", static_cast<unsigned long>(left));
+  if (fsm.lastError()[0]) io_->printf(" | last error: %s", fsm.lastError());
+  io_->println();
   for (uint8_t i = 0; i < ctx_.shutters->count(); ++i) {
     const Shutter& s = ctx_.shutters->shutter(i);
     io_->printf("  %u %-20s %-8s %5.1f %%  (up %.1f s, down %.1f s)\n", i + 1, s.config().name, s.stateName(),
@@ -148,6 +158,40 @@ void SerialConsole::rf() {
   }
 }
 
+// The setup code is printed only on request, straight to the console and never
+// to the log buffer.
+void SerialConsole::pairing() {
+  const DeviceIdentity& id = *ctx_.identity;
+  char code[kSetupCodeLen + 4];
+  formatSetupCode(id.setupCode(), code);
+  // Same rule as WifiService::startSoftAp: an override of 8+ characters wins.
+  const char* apPass = strlen(ctx_.cfg->wifi.apPassword) >= 8 ? ctx_.cfg->wifi.apPassword : id.secrets().apPassword;
+  io_->printf("Device ID:   %s\nType:        %s\nSetup code:  %s\nAP network:  %s\nAP password: %s\n",
+              id.deviceId(), kDeviceType, code, id.apSsid(), apPass);
+  io_->println("Keep the setup code and AP password private: they prove ownership. Type the device ID and setup code in the app.");
+  memset(code, 0, sizeof(code));
+}
+
+void SerialConsole::provision(const char* arg) {
+  if (arg && !strcasecmp(arg, "ez")) ctx_.wifi->requestProvisioning(ProvMode::SmartConfig);
+  else if (arg && !strcasecmp(arg, "ap")) ctx_.wifi->requestProvisioning(ProvMode::SoftAp);
+  else if (arg && !strcasecmp(arg, "stop")) ctx_.wifi->cancelProvisioning();
+  else io_->println("Usage: provision <ez|ap|stop>");
+}
+
+void SerialConsole::clients(const char* arg) {
+  if (arg && !strcasecmp(arg, "forget")) {
+    ctx_.clients->clear();
+    io_->println("All paired apps removed. Pair again with the setup code.");
+    return;
+  }
+  io_->printf("%u paired app(s):\n", ctx_.clients->count());
+  for (uint8_t i = 0; i < ctx_.clients->count(); ++i) {
+    const ClientRegistry::Client& c = ctx_.clients->at(i);
+    io_->printf("  %s  %s\n", c.id, c.name);
+  }
+}
+
 void SerialConsole::printConfig() {
   JsonDocument doc;
   ConfigStore::toJson(*ctx_.cfg, doc.to<JsonObject>(), true);
@@ -214,6 +258,12 @@ void SerialConsole::execute(char* line) {
       return;
     }
     ctx_.shutters->startLearn(index, button, millis());
+  } else if (!strcasecmp(cmd, "pairing")) {
+    pairing();
+  } else if (!strcasecmp(cmd, "provision")) {
+    provision(next());
+  } else if (!strcasecmp(cmd, "clients")) {
+    clients(next());
   } else if (!strcasecmp(cmd, "pins")) {
     pins();
   } else if (!strcasecmp(cmd, "status")) {

@@ -3,10 +3,12 @@
 #include <ArduinoJson.h>
 #include <WiFi.h>
 
+
 #include "../config/ConfigStore.h"
 #include "../core/Log.h"
 #include "../core/System.h"
 #include "MqttService.h"
+#include "ProvisioningFsm.h"
 #include "WifiService.h"
 
 namespace sc {
@@ -14,8 +16,9 @@ namespace {
 
 constexpr const char* kTag = "web";
 constexpr uint32_t kRescanMs = 20000;
+constexpr const char* kTail = "</main></body></html>";
 
-const char kHead[] PROGMEM = R"HTML(<!DOCTYPE html><html><head><meta charset="utf-8">
+const char kHead[] = R"HTML(<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Shutter controller setup</title><style>
 :root{color-scheme:light dark;--bg:#f4f5f7;--card:#fff;--fg:#1d1f23;--mute:#6b7280;--line:#d6d9de;--acc:#2563eb;--bad:#dc2626;--ok:#16a34a}
 @media(prefers-color-scheme:dark){:root{--bg:#111317;--card:#1b1e24;--fg:#e8eaed;--mute:#9aa1ab;--line:#30343c;--acc:#5b8def}}
@@ -29,6 +32,7 @@ button{width:100%;font:inherit;font-weight:600;padding:12px;border:0;border-radi
 .st{display:flex;justify-content:space-between;gap:12px;font-size:14px;padding:4px 0}.st b{font-weight:500;text-align:right}
 .bad{color:var(--bad)}.ok{color:var(--ok)}ul{margin:0;padding-left:18px}.hint{font-size:13px;color:var(--mute);margin:6px 0 0}
 </style></head><body><main>)HTML";
+
 
 String esc(const String& s) {
   String o;
@@ -58,18 +62,52 @@ void addLines(String& html, const String& lines) {
   }
 }
 
-}  // namespace
-
-void WebUi::begin(const Context& ctx) {
-  ctx_ = ctx;
-  server_.on("/", HTTP_GET, [this] { handleIndex(); });
-  server_.on("/save", HTTP_POST, [this] { handleSave(); });
-  server_.onNotFound([this] { handleNotFound(); });
-  server_.begin();
+int hexVal(char c) {
+  if (c >= '0' && c <= '9') return c - '0';
+  if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+  if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+  return -1;
 }
 
+}  // namespace
+
+String formValue(const String& body, const char* key) {
+  const size_t keyLen = strlen(key);
+  size_t pos = 0;
+  while (pos <= body.length()) {
+    int end = body.indexOf('&', pos);
+    if (end < 0) end = body.length();
+    if (static_cast<size_t>(end) - pos > keyLen && body[pos + keyLen] == '=' &&
+        !strncmp(body.c_str() + pos, key, keyLen)) {
+      String out;
+      for (size_t i = pos + keyLen + 1; i < static_cast<size_t>(end); ++i) {
+        const char c = body[i];
+        if (c == '+') {
+          out += ' ';
+        } else if (c == '%' && i + 2 < static_cast<size_t>(end) && hexVal(body[i + 1]) >= 0 &&
+                   hexVal(body[i + 2]) >= 0) {
+          out += static_cast<char>(hexVal(body[i + 1]) * 16 + hexVal(body[i + 2]));
+          i += 2;
+        } else {
+          out += c;
+        }
+      }
+      return out;
+    }
+    pos = end + 1;
+  }
+  return String();
+}
+
+void WebUi::begin(const Context& ctx) { ctx_ = ctx; }
+
 void WebUi::loop(uint32_t nowMs) {
-  server_.handleClient();
+  // MQTT settings saved on the page apply after a restart, once AP mode is over
+  // (so the Wi-Fi attempt is not cut short).
+  if (restartAfterConnect_ && !ctx_.wifi->fsm().provisioning()) {
+    restartAfterConnect_ = false;
+    System::scheduleRestart(3000, "MQTT settings changed on the setup page");
+  }
   if (!ctx_.wifi->apActive()) {
     hadScan_ = false;
     return;
@@ -108,38 +146,42 @@ void WebUi::collectScan() {
   WiFi.scanDelete();
 }
 
-void WebUi::sendPage(const String& body) {
-  server_.sendHeader("Cache-Control", "no-store");
-  server_.setContentLength(strlen_P(kHead) + body.length() + 14);
-  server_.send(200, "text/html; charset=utf-8", "");
-  server_.sendContent_P(kHead);
-  server_.sendContent(body);
-  server_.sendContent("</main></body>");
+String WebUi::page(const String& body) const {
+  String out;
+  out.reserve(strlen(kHead) + body.length() + 32);
+  out += kHead;
+  out += body;
+  out += kTail;
+  return out;
 }
 
-void WebUi::handleIndex() {
+void WebUi::renderIndex(BridgeJob& j) {
   const AppConfig& c = *ctx_.cfg;
   if (!ctx_.wifi->apActive()) {
-    server_.send(200, "text/plain; charset=utf-8",
-                 "This shutter controller is set up from Home Assistant.\n"
-                 "The setup page opens when the Wi-Fi or Home Assistant cannot be reached,\n"
-                 "or when \"Open setup page\" is pressed in Home Assistant.\n");
+    j.status = 404;
+    j.out = "This controller is set up with the Smart Home app (or Home Assistant).\n"
+            "The setup page is only open in AP mode: hold both STOP buttons for 10 seconds.\n";
     return;
   }
   if (millis() - lastScanMs_ > kRescanMs) startScan(millis());
 
   String b;
-  b.reserve(3500);
-  b += F("<h1>Shutter controller</h1><p>Connect it to your home Wi-Fi and to Home Assistant. "
-         "All other settings are in Home Assistant once it is connected.</p>");
+  b.reserve(3800);
+  b += F("<h1>Shutter controller</h1><p>Connect it to your home Wi-Fi (2.4 GHz). "
+         "Easier: use the Smart Home app, which does this for you.</p>");
 
   b += F("<div class=card><h2>Status</h2>");
+  const ProvisioningFsm& fsm = ctx_.wifi->fsm();
   const bool wifiOk = ctx_.wifi->connected();
-  String wifiText = c.wifi.ssid[0] ? String(ctx_.wifi->stateName()) : String("not set");
-  if (wifiOk) wifiText = String("connected to ") + c.wifi.ssid;
+  String wifiText = c.wifi.ssid[0] ? String(toString(fsm.state())) : String("not set");
+  if (fsm.phase() == ProvisioningFsm::Phase::Verifying) wifiText = "connecting...";
+  else if (fsm.phase() == ProvisioningFsm::Phase::Succeeded) wifiText = String("connected to ") + WiFi.SSID();
+  else if (wifiOk) wifiText = String("connected to ") + c.wifi.ssid;
   b += statusRow("Wi-Fi", wifiText, wifiOk ? "ok" : "bad");
+  if (fsm.lastError()[0] && !wifiOk) b += statusRow("Last error", fsm.lastError(), "bad");
   const bool haOk = ctx_.mqtt->connected();
-  b += statusRow("Home Assistant", c.mqtt.host[0] ? ctx_.mqtt->stateName() : "not set", haOk ? "ok" : "bad");
+  b += statusRow("Home Assistant", c.mqtt.host[0] ? ctx_.mqtt->stateName() : "not used", haOk ? "ok" : "");
+  b += statusRow("AP mode closes in", String(fsm.remainingS(millis())) + " s", "");
   b += F("</div>");
 
   b += F("<form method=post action=/save><h2>Home Wi-Fi</h2><label for=ssid>Network name</label>"
@@ -151,10 +193,10 @@ void WebUi::handleIndex() {
   if (scanning_ && networkCount_ == 0) b += F("<div class=hint>Looking for networks... reload in a few seconds.</div>");
   b += F("<label for=wp>Password</label><input id=wp name=wifi_pass type=password maxlength=64 placeholder=\"");
   if (c.wifi.password[0]) b += F("unchanged");
-  b += F("\">");
+  b += F("\"><div class=hint>2.4 GHz networks only. The network is saved only after the controller joined it.</div>");
 
-  b += F("<h2 style=margin-top:22px>Home Assistant</h2><div class=row><div><label for=mh>MQTT broker address</label>"
-         "<input id=mh name=mqtt_host required maxlength=63 autocapitalize=off autocorrect=off placeholder=192.168.1.2 value=\"");
+  b += F("<h2 style=margin-top:22px>Home Assistant (optional)</h2><div class=row><div><label for=mh>MQTT broker address</label>"
+         "<input id=mh name=mqtt_host maxlength=63 autocapitalize=off autocorrect=off placeholder=\"leave empty if not used\" value=\"");
   b += esc(c.mqtt.host);
   b += F("\"></div><div><label for=mp>Port</label><input id=mp name=mqtt_port type=number min=1 max=65535 value=\"");
   b += c.mqtt.port;
@@ -163,68 +205,71 @@ void WebUi::handleIndex() {
   b += esc(c.mqtt.user);
   b += F("\"><label for=mw>Password</label><input id=mw name=mqtt_pass type=password maxlength=63 placeholder=\"");
   if (c.mqtt.password[0]) b += F("unchanged");
-  b += F("\"><div class=hint>The Mosquitto broker app: its login, or a Home Assistant user.</div>"
-         "<button type=submit>Save and connect</button></form>");
-  sendPage(b);
+  b += F("\"><button type=submit>Save and connect</button></form>");
+  j.out = page(b);
+  j.status = 200;
 }
 
-void WebUi::handleSave() {
+void WebUi::save(BridgeJob& j) {
   if (!ctx_.wifi->apActive()) {
-    server_.send(403, "text/plain", "The setup page is closed.");
+    j.status = 403;
+    j.out = "The setup page is closed.";
     return;
   }
   const AppConfig& c = *ctx_.cfg;
-  const String ssid = server_.arg("ssid");
-  const String wifiPass = server_.arg("wifi_pass");
-  String host = server_.arg("mqtt_host");
+  const String ssid = formValue(j.in, "ssid");
+  String wifiPass = formValue(j.in, "wifi_pass");
+  String host = formValue(j.in, "mqtt_host");
   host.trim();
-  const String user = server_.arg("mqtt_user");
-  const String mqttPass = server_.arg("mqtt_pass");
-  const long port = server_.arg("mqtt_port").toInt();
+  const String user = formValue(j.in, "mqtt_user");
+  const String mqttPass = formValue(j.in, "mqtt_pass");
+  const long port = formValue(j.in, "mqtt_port").toInt();
+  j.in = "";  // holds passwords
 
   String errors, warnings;
   if (!ssid.length()) errors += "Enter the name of your Wi-Fi network.\n";
-  if (!host.length()) errors += "Enter the address of the MQTT broker (Home Assistant).\n";
+  // An empty password field keeps the saved password of the same network.
+  if (!wifiPass.length() && ssid == c.wifi.ssid) wifiPass = c.wifi.password;
 
-  JsonDocument patch;
-  patch["wifi"]["ssid"] = ssid;
-  // An empty password field keeps the saved password, unless the network changed.
-  if (wifiPass.length()) patch["wifi"]["password"] = wifiPass;
-  else if (ssid != c.wifi.ssid) patch["wifi"]["password"] = "";
-  patch["mqtt"]["host"] = host;
-  patch["mqtt"]["port"] = port;
-  patch["mqtt"]["user"] = user;
-  if (mqttPass.length()) patch["mqtt"]["password"] = mqttPass;
-  else if (user != c.mqtt.user) patch["mqtt"]["password"] = "";
+  // MQTT is saved at once (it needs a restart to apply).
+  bool mqttChanged = false;
+  if (!errors.length()) {
+    JsonDocument patch;
+    patch["mqtt"]["host"] = host;
+    if (port > 0) patch["mqtt"]["port"] = port;
+    patch["mqtt"]["user"] = user;
+    if (mqttPass.length()) patch["mqtt"]["password"] = mqttPass;
+    else if (user != c.mqtt.user) patch["mqtt"]["password"] = "";
+    mqttChanged = host != c.mqtt.host || (port > 0 && port != c.mqtt.port) || user != c.mqtt.user ||
+                  mqttPass.length() > 0;
+    if (mqttChanged && !ctx_.store->applyPatch(*ctx_.cfg, patch.as<JsonVariantConst>(), errors, warnings))
+      mqttChanged = false;
+    patch.clear();
+  }
 
-  bool ok = false;
-  if (!errors.length()) ok = ctx_.store->applyPatch(*ctx_.cfg, patch.as<JsonVariantConst>(), errors, warnings);
+  bool trying = false;
+  if (!errors.length()) {
+    trying = ctx_.wifi->tryCredentials(ssid.c_str(), wifiPass.c_str());
+    if (!trying) errors += "Check the network name and password (8 to 64 characters, or empty for an open network).\n";
+  }
+  wifiPass = "";
 
   String b;
-  if (ok) {
-    SC_LOGI(kTag, "Connection settings saved: Wi-Fi \"%s\", MQTT %s:%ld", ssid.c_str(), host.c_str(), port);
-    b += F("<h1>Saved</h1><div class=card><p style=margin:0>The controller restarts and connects to <b>");
+  if (trying) {
+    SC_LOGI(kTag, "Setup page: trying Wi-Fi \"%s\"", ssid.c_str());
+    restartAfterConnect_ = mqttChanged;
+    b += F("<h1>Connecting...</h1><div class=card><p style=margin:0>The controller is joining <b>");
     b += esc(ssid);
-    b += F("</b>. Switch your phone back to your home Wi-Fi.<br><br>When the LED stops blinking it is connected, "
-           "and it appears in Home Assistant under <b>Settings &rarr; Devices &amp; services &rarr; MQTT</b>. "
-           "If something is wrong, this setup network comes back by itself.</p></div>");
-    System::scheduleRestart(2000, "connection settings saved");
+    b += F("</b>. When it is connected the LED shows green for 3 seconds and this network closes; switch your "
+           "phone back to your home Wi-Fi. If the password was wrong, this page shows the error: "
+           "<a href=/>reload it</a> in a few seconds.</p></div>");
   } else {
     b += F("<h1>Not saved</h1><div class=card><ul class=bad>");
     addLines(b, errors);
     b += F("</ul></div><a href=/><button type=button>Back</button></a>");
   }
-  sendPage(b);
-}
-
-void WebUi::handleNotFound() {
-  // Captive portal: any other address (phone connectivity checks) goes to the setup page.
-  if (ctx_.wifi->apActive()) {
-    server_.sendHeader("Location", String("http://") + ctx_.wifi->apIp().toString() + "/", true);
-    server_.send(302, "text/plain", "");
-    return;
-  }
-  server_.send(404, "text/plain", "Not found");
+  j.out = page(b);
+  j.status = 200;
 }
 
 }  // namespace sc

@@ -93,8 +93,10 @@ bool ShutterController::command(uint8_t index, ShutterAction action, float posit
     SC_LOGI(kTag, "%u: set position %.0f %% (%s)", index + 1, position, toString(source));
   else
     SC_LOGI(kTag, "%u: %s (%s)", index + 1, toString(action), toString(source));
-  shutters_[index].command(action, position, millis());
-  return true;
+  if (!shutters_[index].command(action, position, millis()))
+    SC_LOGI(kTag, "%u: already fully %s, relays not switched", index + 1,
+            shutters_[index].positionPercent() >= 50 ? "open" : "closed");
+  return true;  // accepted: nothing to do is not an error for the caller
 }
 
 void ShutterController::calibrate(uint8_t index, float position) {

@@ -1,0 +1,2 @@
+EsptouchForIOS commit 5011d49b52f65822342040cf2faf4c7b3a0a3f87 (2025-07-23)
+Files: ESPTouchV2/*, Common/ESPUtils/{ESPTools,ESP_CRC8,ESP_NetUtil,ESP_WifiUtil,ESP_ByteUtil,ESPVersionMacro}, Common/CocoaAsyncSocket/GCD/GCDAsyncUdpSocket (public domain). Unmodified.

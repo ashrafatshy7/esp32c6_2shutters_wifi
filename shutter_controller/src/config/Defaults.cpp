@@ -98,6 +98,12 @@ void makeDefaultConfig(AppConfig& c) {
   c.wifi.connectTimeoutS = 30;
   c.wifi.apRetryS = 120;
 
+  c.prov.smartConfigTimeoutS = 60;
+  c.prov.softApTimeoutS = 300;
+  c.prov.fallbackToSoftAp = true;
+  c.prov.softApWhenUnconfigured = true;
+  c.prov.pairingWindowS = 600;
+
   c.mqtt.port = 1883;
   strlcpy(c.mqtt.baseTopic, c.device.hostname, sizeof(c.mqtt.baseTopic));
   strlcpy(c.mqtt.discoveryPrefix, "homeassistant", sizeof(c.mqtt.discoveryPrefix));
