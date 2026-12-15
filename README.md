@@ -1,5 +1,13 @@
 # ESP32-C6 two-shutter controller
 
+Firmware in C++17 for an ESP32-C6 that drives two roller-shutter motors through relays, plus a companion mobile app. Shutters can be controlled from the app, Home Assistant (MQTT discovery), physical buttons, and the original 433 MHz remotes.
+
+Highlights:
+- **RF:** reverse-engineered the remotes' 64-bit fixed-code protocol and wrote an encoder/decoder with microsecond timing.
+- **Security:** authenticated local protocol (HMAC-SHA256) with per-device secrets derived from a setup code; Wi-Fi provisioning state machine (ESPTouch V2 and SoftAP).
+- **Testing:** 7 host-side unit test suites built with `-Wall -Wextra -Werror` and hardware shims. Firmware, app and a Python reference all check against shared test vectors.
+- **Structure:** modules for RF, input, shutter motion, networking, identity, config and UI under `shutter_controller/src/`.
+
 | Part | Directory | Start here |
 |---|---|---|
 | Firmware (Arduino, ESP32 core 4.0.0) | `shutter_controller/` | [`shutter_controller/README.md`](shutter_controller/README.md): build, flash, STOP gesture, LED, Home Assistant |
